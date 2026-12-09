@@ -1,0 +1,12 @@
+[Unit]
+Description=X500 sensor view + annotation page (bench tool, start on demand, not enabled at boot)
+After=network.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/x500-companion/app
+ExecStart=/home/pi/x500-companion/.venv/bin/python tools/sensorview.py --allow 192.168.10.95,192.168.20.95,192.168.1.10,127.0.0.1
+Restart=no
+
+[Install]
+WantedBy=multi-user.target

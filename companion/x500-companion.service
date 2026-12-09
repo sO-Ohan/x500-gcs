@@ -1,0 +1,15 @@
+# DRY-RUN ONLY service. It never passes --fly, so even at boot it cannot arm, take off or move the drone.
+# Install:  sudo cp x500-companion.service /etc/systemd/system/ && sudo systemctl daemon-reload   (do NOT enable until power is fixed)
+[Unit]
+Description=X500 companion (dry run)
+After=network.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/x500-companion/app
+ExecStart=/home/pi/x500-companion/.venv/bin/python -m x500c.main
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

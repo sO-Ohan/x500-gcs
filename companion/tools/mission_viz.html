@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>X500 Mission Replay</title>
+<style>
+  :root {
+    --fig: #f0f0f0;            /* figure / window colour */
+    --strip: #fafafa;          /* toolstrip */
+    --rule: #c6c6c6;
+    --rule-soft: #dcdcdc;
+    --ink: #1a1a1a;
+    --ink-2: #4a4a4a;
+    --ink-3: #6b6b6b;
+    --axis: #262626;
+    --hover: #e5f1fb; --hover-edge: #93c0e8;
+    --press: #cce4f7;
+    --sel: #0072bd;
+    --c1: #0072bd; --c2: #d95319; --c3: #edb120; --c4: #7e2f8e; --c5: #77ac30;
+    --scope-bg: #000000; --scope-fig: #333333; --scope-grid: #3c3c3c; --scope-ink: #d9d9d9; --scope-trace: #ffff00;
+    --ok: #237a3b; --bad: #c4161c;
+    --ui: Helvetica, Arial, "Liberation Sans", "Nimbus Sans", sans-serif;
+    --mono: Consolas, "DejaVu Sans Mono", "Liberation Mono", Menlo, monospace;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--fig); color: var(--ink); font: 13px/1.35 var(--ui); display: grid; grid-template-rows: auto minmax(0, 1fr) 26px; overflow: hidden; font-variant-numeric: tabular-nums; }
+  ::selection { background: var(--press); }
+  :focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
+  * { scrollbar-width: thin; scrollbar-color: #b5b5b5 transparent; }
+  svg.i { width: 24px; height: 24px; flex: none; }
+  svg.s { width: 16px; height: 16px; flex: none; }
+
+  /* ---------- toolstrip ---------- */
+  .toolstrip { background: var(--strip); border-bottom: 1px solid var(--rule); display: flex; align-items: stretch; padding: 4px 6px 0; gap: 0; overflow-x: auto; }
+  .group { display: flex; flex-direction: column; padding: 0 8px; border-right: 1px solid var(--rule-soft); }
+  .group:last-child { border-right: 0; }
+  .group .row { display: flex; align-items: stretch; gap: 2px; flex: 1; }
+  .group .gl { text-align: center; font-size: 11px; letter-spacing: .06em; color: var(--ink-3); padding: 3px 0 4px; text-transform: uppercase; }
+  .tb { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px; min-width: 54px; padding: 4px 6px 3px; border: 1px solid transparent; border-radius: 2px;
+        background: none; font: 12px var(--ui); color: var(--ink); cursor: pointer; }
+  .tb:hover { background: var(--hover); border-color: var(--hover-edge); }
+  .tb:active, .tb.on { background: var(--press); border-color: var(--hover-edge); }
+  .tb.wide { min-width: 64px; }
+  .field { display: grid; grid-template-columns: auto auto; align-items: center; gap: 5px 8px; padding: 6px 4px; font-size: 12px; color: var(--ink-2); }
+  .field select, .field output { font: 12px var(--ui); color: var(--ink); background: #fff; border: 1px solid #acacac; border-radius: 2px; padding: 2px 4px; min-width: 76px; }
+  .field output { display: inline-block; text-align: right; }
+  .model { padding: 6px 6px; font-size: 12px; color: var(--ink-2); display: grid; gap: 3px; align-content: start; white-space: nowrap; }
+  .model b { color: var(--ink); font-weight: 600; }
+
+  /* ---------- workspace ---------- */
+  .ws { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 34%); grid-template-rows: minmax(0, 1fr) 196px; gap: 6px; padding: 6px; min-height: 0; }
+  .pane { background: #fff; border: 1px solid var(--rule); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .pane > header { height: 24px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px; background: linear-gradient(#f7f7f7, #ececec); border-bottom: 1px solid var(--rule); font-size: 12px; color: var(--ink); }
+  .pane > header .aside { margin-left: auto; color: var(--ink-3); }
+
+  /* figure with the 3-D axes */
+  .figure { position: relative; flex: 1; min-height: 0; background: #fff; }
+  .figure canvas { display: block; }
+  .ax-title { position: absolute; left: 0; right: 0; top: 10px; text-align: center; font-weight: 700; font-size: 14px; pointer-events: none; }
+  .ax-sub { position: absolute; left: 0; right: 0; top: 30px; text-align: center; font-size: 12px; color: var(--ink-2); pointer-events: none; }
+  #ticks { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  #ticks span { position: absolute; font-size: 11px; color: var(--axis); white-space: nowrap; transform: translate(-50%, -50%); }
+  #ticks span.lab { font-size: 12px; }
+  #ticks span.txt { font-size: 11px; transform: translate(-50%, -100%); padding-bottom: 6px; }
+  .legend { position: absolute; right: 12px; top: 52px; background: #fff; border: 1px solid #262626; padding: 5px 8px; font-size: 11px; display: grid; grid-template-columns: 26px auto; gap: 3px 6px; align-items: center; }
+  .legend i { height: 0; border-top: 2px solid; display: block; }
+  .legend i.dash { border-top: 1px dashed #808080; }
+  .legend i.dashr { border-top: 2px dashed #c4161c; }
+  .legend i.patch { height: 9px; border: 1px solid #2e8b57; background: rgba(46,139,87,.18); }
+  .datatip { position: absolute; left: 12px; top: 12px; background: #ffffe1; border: 1px solid #262626; padding: 4px 7px; font-size: 11px; line-height: 1.45; pointer-events: none; }
+  .datatip b { font-weight: 700; }
+
+  /* scope */
+  .scope { background: var(--scope-fig); flex: 1; min-height: 0; display: grid; grid-template-rows: repeat(4, minmax(0, 1fr)) 18px; padding: 4px 6px 2px; gap: 2px; cursor: crosshair; touch-action: none; }
+  .scope canvas { width: 100%; height: 100%; display: block; }
+  .scope .xl { color: var(--scope-ink); font-size: 11px; text-align: center; }
+  .scope-tools { display: flex; gap: 2px; }
+  .scope-tools button { background: none; border: 1px solid transparent; border-radius: 2px; padding: 1px 3px; cursor: pointer; display: grid; place-items: center; }
+  .scope-tools button:hover { background: var(--hover); border-color: var(--hover-edge); }
+
+  /* command window */
+  .cmd { position: relative; flex: 1; min-height: 0; overflow-y: auto; font: 12px/1.5 var(--mono); padding: 4px 0 6px; }
+  .cmd div { padding: 0 10px; white-space: pre-wrap; cursor: pointer; color: #8a8a8a; }
+  .cmd div.past { color: var(--ink); }
+  .cmd div.now { background: #e8f2fb; }
+  .cmd div.fail { color: #b0b0b0; } .cmd div.fail.past { color: var(--bad); }
+  .cmd .prompt { color: var(--ink); cursor: default; }
+
+  /* results table */
+  .tbl { flex: 1; min-height: 0; overflow: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  th { position: sticky; top: 0; background: linear-gradient(#fbfbfb, #ececec); font-weight: 400; text-align: left; padding: 3px 8px; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  td { padding: 3px 8px; border-right: 1px solid #e6e6e6; border-bottom: 1px solid #e6e6e6; white-space: nowrap; }
+  td.n, th.n { text-align: right; }
+  td.rn { background: #f4f4f4; color: var(--ink-3); text-align: center; width: 28px; }
+  tr.cur td:not(.rn) { background: #e8f2fb; }
+  .sw { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 6px; }
+  td.ok { color: var(--ok); } td.bad { color: var(--bad); }
+  .totals { padding: 6px 10px; font-size: 12px; color: var(--ink-2); border-top: 1px solid var(--rule-soft); }
+
+  /* status bar */
+  .status { display: flex; align-items: center; gap: 0; border-top: 1px solid var(--rule); background: var(--strip); font-size: 12px; color: var(--ink-2); }
+  .status > span { padding: 0 12px; border-right: 1px solid var(--rule-soft); height: 100%; display: flex; align-items: center; white-space: nowrap; }
+  .status .grow { flex: 1; border-right: 0; }
+  .prog { width: 220px; height: 12px; border: 1px solid #a8a8a8; background: #fff; position: relative; cursor: pointer; touch-action: none; }
+  .prog i { position: absolute; left: 0; top: 0; bottom: 0; background: #06b025; }
+
+  @media (max-width: 960px) {
+    body { overflow: auto; grid-template-rows: auto auto 26px; height: auto; }
+    .ws { grid-template-columns: minmax(0, 1fr); grid-template-rows: 62vh 470px 220px auto; }
+    .legend { top: auto; bottom: 10px; right: 8px; }
+    .ax-sub { display: none; }
+    .pane > header .aside { display: none; }
+    .pane > header .scope-tools { display: flex; }
+    .status .opt { display: none; }
+    .prog { width: 120px; }
+  }
+</style>
+<script type="importmap">{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
+</head>
+<body>
+
+<div class="toolstrip" role="toolbar" aria-label="Simulation">
+  <div class="group">
+    <div class="row">
+      <button class="tb" id="b-back" title="Step back 5 s (Left arrow)"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="5" width="2.6" height="14" fill="#3c3c3c"/><path d="M19 5 8.5 12 19 19z" fill="#3c3c3c"/></svg>Step<br>Back</button>
+      <button class="tb wide" id="b-run" title="Run / Pause (Space)"><svg class="i" viewBox="0 0 24 24" id="run-ic"></svg><span id="run-tx">Run</span></button>
+      <button class="tb" id="b-fwd" title="Step forward 5 s (Right arrow)"><svg class="i" viewBox="0 0 24 24"><path d="M5 5 15.5 12 5 19z" fill="#3c3c3c"/><rect x="17.4" y="5" width="2.6" height="14" fill="#3c3c3c"/></svg>Step<br>Forward</button>
+      <button class="tb" id="b-stop" title="Stop and rewind to 0"><svg class="i" viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" fill="#c4161c"/></svg>Stop</button>
+      <div class="field">
+        <label for="pace">Pacing</label>
+        <select id="pace"><option value="1">1× real time</option><option value="4">4×</option><option value="8" selected>8×</option><option value="20">20×</option><option value="50">50×</option></select>
+        <span>Stop time</span><output id="stoptime"></output>
+      </div>
+    </div>
+    <div class="gl">Simulate</div>
+  </div>
+  <div class="group">
+    <div class="row">
+      <button class="tb on" data-view="iso" title="Default 3-D view"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="#3c3c3c" stroke-width="1.4"><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12 4 7.5"/></svg>3-D</button>
+      <button class="tb" data-view="top" title="View from above (x-y plane)"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="#3c3c3c" stroke-width="1.4"><rect x="4" y="6" width="16" height="12"/><path d="M4 12h16M12 6v12" stroke-dasharray="2 2"/></svg>Top</button>
+      <button class="tb" data-view="side" title="View from the side (x-z plane)"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="#3c3c3c" stroke-width="1.4"><path d="M3 18h18"/><path d="M5 18c3-9 11-9 14 0" stroke-dasharray="2 2"/></svg>Side</button>
+      <button class="tb" data-view="follow" title="Camera follows the drone"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="#3c3c3c" stroke-width="1.4"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2" fill="#3c3c3c"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Follow</button>
+    </div>
+    <div class="gl">View</div>
+  </div>
+  <div class="group">
+    <div class="row">
+      <div class="model" id="model"></div>
+    </div>
+    <div class="gl">Model</div>
+  </div>
+</div>
+
+<div class="ws">
+  <section class="pane">
+    <header>Figure 1: Trajectory <span class="aside">drag to rotate · wheel to zoom</span></header>
+    <div class="figure" id="fig">
+      <div id="ticks"></div>
+      <div class="ax-title">X500 autonomous mission: 2 markers, <span id="nflights">3</span> flights</div>
+      <div class="ax-sub" id="ax-sub"></div>
+      <div class="legend" id="legend"></div>
+      <div class="datatip" id="tip"></div>
+    </div>
+  </section>
+
+  <section class="pane">
+    <header>Scope
+      <span class="scope-tools aside">
+        <button id="sc-all" title="Show the whole run"><svg class="s" viewBox="0 0 16 16" fill="none" stroke="#3c3c3c" stroke-width="1.3"><rect x="2" y="3" width="12" height="10"/><path d="M5 8h6M5 8l1.6-1.6M5 8l1.6 1.6M11 8 9.4 6.4M11 8 9.4 9.6"/></svg></button>
+        <button id="sc-leg" title="Zoom to the current flight"><svg class="s" viewBox="0 0 16 16" fill="none" stroke="#3c3c3c" stroke-width="1.3"><circle cx="7" cy="7" r="4.2"/><path d="M10 10l4 4M5 7h4M7 5v4"/></svg></button>
+      </span>
+    </header>
+    <div class="scope" id="scope">
+      <canvas id="sc0"></canvas><canvas id="sc1"></canvas><canvas id="sc2"></canvas><canvas id="sc3"></canvas>
+      <div class="xl">Time (seconds)</div>
+    </div>
+  </section>
+
+  <section class="pane">
+    <header>Command Window <span class="aside">mission log, click a line to jump</span></header>
+    <div class="cmd" id="cmd" role="log"></div>
+  </section>
+
+  <section class="pane">
+    <header>Flight results</header>
+    <div class="tbl"><table id="res"></table></div>
+    <div class="totals" id="totals"></div>
+  </section>
+</div>
+
+<div class="status">
+  <span id="st-run">Ready</span>
+  <span>T=<b id="st-t" style="font-weight:400;margin-left:2px">0.00</b></span>
+  <span class="opt" id="st-flight"></span>
+  <span class="grow"></span>
+  <span><div class="prog" id="prog" title="Drag to seek"><i id="prog-i"></i></div></span>
+  <span class="opt" id="st-pace">8×</span>
+  <span class="opt">FixedStep 0.05 s</span>
+</div>
+
+<script type="module">
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { Line2 } from 'three/addons/lines/Line2.js'
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
+import { LineGeometry } from 'three/addons/lines/LineGeometry.js'
+
+const D = /*__DATA__*/null
+const MODEL_B64 = "__MODEL_B64__"
+const F = D.frames, T_END = F[F.length - 1][0], NLEG = D.targets.length
+const { L, W } = D.room, ZMAX = 3
+const ORDER = ['#0072bd', '#d95319', '#edb120', '#7e2f8e', '#77ac30']
+const legCol = n => ORDER[n % ORDER.length]
+const $ = id => document.getElementById(id)
+
+// mission state -> scope level (categorical stair plot)
+const LEVELS = ['ON PAD', 'TAKEOFF', 'SEARCH', 'APPROACH', 'DESCEND', 'LAND', 'FAILSAFE']
+const LEVEL_OF = { IDLE: 0, LEG_WAIT: 0, LEG_DONE: 0, DONE: 0, ENGAGE: 1, TAKEOFF: 1, CLIMB: 1, SEARCH: 2, TURN: 2, TRACK: 3, APPROACH: 3, DESCEND: 4, LANDING: 5, FAILSAFE: 6, MANUAL: 6 }
+const target = leg => D.markers.find(m => m.id === D.targets[leg])
+
+// ======================= 3-D axes =======================
+// room frame: x along the room (0..L), y to the right (-W/2..W/2), z up.  three.js: X = x - L/2, Y = z, Z = y  (a proper rotation, nothing mirrored)
+const V = (x, y, z = 0) => new THREE.Vector3(x - L / 2, z, y)
+const fig = $('fig')
+const renderer = new THREE.WebGLRenderer({ antialias: true })
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.outputColorSpace = THREE.SRGBColorSpace
+fig.prepend(renderer.domElement)
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xffffff)
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -100, 100)      // axes are orthographic, like a plot3 figure
+const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.enablePan = true
+controls.target.set(0, 0.8, 0)
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 2.2))
+const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(-3, 8, -4); scene.add(sun)
+
+const lineMat = (c, o = {}) => new THREE.LineBasicMaterial({ color: c, ...o })
+const fatMats = []
+function fat(points, color, width, opts = {}) {
+  const g = new LineGeometry(); g.setPositions(points.flatMap(p => [p.x, p.y, p.z]))
+  const mtl = new LineMaterial({ color, linewidth: width, ...opts }); fatMats.push(mtl)
+  const sz = renderer.getSize(new THREE.Vector2()); mtl.resolution.set(sz.x, sz.y)
+  const l = new Line2(g, mtl); l.computeLineDistances(); return l
+}
+
+// axes box + back-plane grids (rebuilt when the view changes side)
+const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(L, ZMAX, W)), lineMat(0x262626))
+box.position.set(0, ZMAX / 2, 0); scene.add(box)
+const gridMat = lineMat(0xdedede)
+function gridPlane(axis) {         // returns a LineSegments group of grid lines in the plane normal to `axis` at the origin side 0
+  const pts = []
+  const push = (a, b) => pts.push(a, b)
+  if (axis === 'y') {              // floor (z = 0): lines of constant x and constant y
+    for (let x = 0; x <= L + 1e-6; x += 1) push(V(x, -W / 2), V(x, W / 2))
+    for (let y = -W / 2; y <= W / 2 + 1e-6; y += 1) push(V(0, y), V(L, y))
+  } else if (axis === 'x') {       // wall x = const: lines of constant y and constant z
+    for (let y = -W / 2; y <= W / 2 + 1e-6; y += 1) push(V(0, y, 0), V(0, y, ZMAX))
+    for (let z = 0; z <= ZMAX + 1e-6; z += .5) push(V(0, -W / 2, z), V(0, W / 2, z))
+  } else {                         // wall y = const: lines of constant x and constant z
+    for (let x = 0; x <= L + 1e-6; x += 1) push(V(x, 0, 0), V(x, 0, ZMAX))
+    for (let z = 0; z <= ZMAX + 1e-6; z += .5) push(V(0, 0, z), V(L, 0, z))
+  }
+  const g = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), gridMat); g.renderOrder = -1; scene.add(g); return g
+}
+const gFloor = gridPlane('y'), gX = gridPlane('x'), gY = gridPlane('z')
+
+// keep-out line: the drone never goes closer than min_clearance to a wall (red dashed, like 'r--')
+{
+  const d = D.cfg.clear
+  const pts = [V(d, -W / 2 + d, .004), V(L - d, -W / 2 + d, .004), V(L - d, W / 2 - d, .004), V(d, W / 2 - d, .004), V(d, -W / 2 + d, .004)]
+  scene.add(fat(pts, 0xc4161c, 1, { dashed: true, dashSize: .12, gapSize: .08 }))
+}
+
+// ArUco markers on the floor (real ORIGINAL-dictionary images, white margin)
+for (const m of D.markers) {
+  const tex = new THREE.TextureLoader().load(m.png); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter
+  const s = D.marker_size * 420 / 300
+  const p = new THREE.Mesh(new THREE.PlaneGeometry(s, s), new THREE.MeshBasicMaterial({ map: tex }))
+  p.rotation.x = -Math.PI / 2; p.rotation.z = -Math.PI / 2; p.position.copy(V(m.x, m.y, .003)); scene.add(p)
+  const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(s, s)), lineMat(0x262626)); edge.rotation.copy(p.rotation); edge.position.copy(p.position); scene.add(edge)
+}
+
+// flown path, one line per flight, revealed as time passes
+const legIdx = [...Array(NLEG)].map(() => [])
+F.forEach((f, i) => legIdx[f[8]].push(i))
+const trails = legIdx.map((ix, n) => {
+  if (ix.length < 2) return null
+  const l = fat(ix.map(i => V(F[i][1], F[i][2], F[i][3] + .15)), legCol(n), 2); scene.add(l)
+  const sh = fat(ix.map(i => V(F[i][1], F[i][2], .006)), 0xbdbdbd, 1); scene.add(sh)
+  return { l, sh, ix }
+})
+
+// planned zig-zag (current plan only): grey dashed at flight height
+let planLine = null, planShown = -1
+function showPlan(t) {
+  let k = -1; D.plans.forEach((p, j) => { if (p.t <= t) k = j })
+  if (k === planShown) return
+  planShown = k; if (planLine) { scene.remove(planLine); planLine = null }
+  if (k < 0) return
+  const p = D.plans[k], f0 = F[idxAt(p.t)]
+  planLine = fat([V(f0[1], f0[2], D.cfg.height + .15), ...p.pts.map(([x, y]) => V(x, y, D.cfg.height + .15))], 0x808080, 1, { dashed: true, dashSize: .1, gapSize: .08 })
+  scene.add(planLine)
+}
+
+// the drone: CAD frame (Holybro X500 V1), motors, props, nose
+const drone = new THREE.Group(), body = new THREE.Group(); drone.add(body); body.rotation.y = -Math.PI / 2; scene.add(drone)
+const props = []
+{
+  const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .6, metalness: .2, ...o })
+  if (MODEL_B64.length > 100) {
+    const bin = Uint8Array.from(atob(MODEL_B64), ch => ch.charCodeAt(0))
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bin.buffer), 3)); geo.computeVertexNormals()
+    body.add(new THREE.Mesh(geo, mat(0x3a3f47, { metalness: .3 })))
+  }
+  const M = .1765
+  for (const [x, z, ccw] of [[M, -M, 1], [-M, M, 1], [-M, -M, 0], [M, M, 0]]) {
+    const motor = new THREE.Mesh(new THREE.CylinderGeometry(.019, .019, .034, 24), mat(0x23272d, { metalness: .8, roughness: .35 })); motor.position.set(x, .04, z); body.add(motor)
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(.133, 40), new THREE.MeshBasicMaterial({ color: 0x8a8a8a, transparent: true, opacity: .18, side: THREE.DoubleSide, depthWrite: false }))
+    disc.rotation.x = -Math.PI / 2; disc.position.set(x, .062, z); body.add(disc)
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(.26, .003, .018), mat(0x1a1d22)); blade.position.set(x, .063, z); body.add(blade)
+    props.push({ blade, disc, dir: ccw ? 1 : -1 })
+  }
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(.02, .07, 16), mat(0xd95319)); nose.rotation.x = -Math.PI / 2; nose.position.set(0, .03, -.16); body.add(nose)
+}
+const BODY_Y = .27
+
+// camera footprint patch (FaceAlpha ~.15) + frustum edges
+const fpFill = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x808080, transparent: true, opacity: .12, depthWrite: false, side: THREE.DoubleSide }))
+fpFill.rotation.x = -Math.PI / 2; scene.add(fpFill)
+const fpGeo = new THREE.BufferGeometry(); fpGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(48), 3))
+const fpLines = new THREE.LineSegments(fpGeo, lineMat(0x808080)); scene.add(fpLines)
+
+// ---- tick labels / axis labels / text() annotations as HTML, projected every frame
+const ticksEl = $('ticks'), tickNodes = []
+function mk(text, cls = '') { const s = document.createElement('span'); s.textContent = text; if (cls) s.className = cls; ticksEl.appendChild(s); return s }
+const TX = [], TY = [], TZ = []
+for (let x = 0; x <= L; x += 1) TX.push({ v: x, el: mk(String(x)) })
+for (let y = -W / 2; y <= W / 2; y += 1) TY.push({ v: y, el: mk(String(y)) })
+for (let z = 0; z <= ZMAX + 1e-6; z += .5) TZ.push({ v: z, el: mk(z.toFixed(1)) })
+const LX = mk('x (m)  along the room', 'lab'), LY = mk('y (m)  + = right', 'lab'), LZ = mk('z (m)', 'lab')
+const MK = D.markers.map(m => ({ m, el: mk(`ID ${m.id}  ${m.id === 101 ? 'lift-off' : 'landing'}`, 'txt') }))
+
+function toScreen(v) {
+  const p = v.clone().project(camera), r = renderer.domElement.getBoundingClientRect()
+  return [(p.x + 1) / 2 * r.width, (1 - p.y) / 2 * r.height]
+}
+function place(el, v, dx = 0, dy = 0) { const [x, y] = toScreen(v); el.style.left = (x + dx) + 'px'; el.style.top = (y + dy) + 'px' }
+
+function layoutAxes() {
+  // which side of each axis faces the viewer -> grids go on the far planes (MATLAB behaviour), ticks on the near edges
+  const dir = camera.position.clone().sub(controls.target)
+  const nearX = dir.x > 0 ? L : 0, farX = dir.x > 0 ? 0 : L      // room x of the near / far wall
+  const nearY = dir.z > 0 ? W / 2 : -W / 2, farY = -nearY
+  gX.position.set(farX, 0, 0)
+  gY.position.set(0, 0, farY)
+  gFloor.visible = dir.y > 0
+  // x ticks: along the floor edge y = nearY
+  const off = 18
+  const sX = toScreen(V(L / 2, nearY)), sXo = toScreen(V(L / 2, nearY + (nearY > 0 ? .5 : -.5)))
+  const ux = norm(sXo[0] - sX[0], sXo[1] - sX[1])
+  for (const t of TX) place(t.el, V(t.v, nearY), ux[0] * off, ux[1] * off)
+  place(LX, V(L / 2, nearY), ux[0] * off * 2.4, ux[1] * off * 2.4)
+  // y ticks: along the floor edge x = nearX
+  const sY = toScreen(V(nearX, 0)), sYo = toScreen(V(nearX + (nearX > 0 ? .5 : -.5), 0))
+  const uy = norm(sYo[0] - sY[0], sYo[1] - sY[1])
+  for (const t of TY) place(t.el, V(nearX, t.v), uy[0] * off, uy[1] * off)
+  place(LY, V(nearX, 0), uy[0] * off * 2.4, uy[1] * off * 2.4)
+  // z ticks: the vertical box edge that is left-most on screen
+  let best = null
+  for (const [cx, cy] of [[0, -W / 2], [0, W / 2], [L, -W / 2], [L, W / 2]]) { const s = toScreen(V(cx, cy)); if (!best || s[0] < best.s[0]) best = { s, cx, cy } }
+  for (const t of TZ) place(t.el, V(best.cx, best.cy, t.v), -20, 0)
+  place(LZ, V(best.cx, best.cy, ZMAX / 2), -46, 0)
+  const showZ = Math.abs(dir.clone().normalize().y) < .985     // top view: z axis collapses
+  TZ.forEach(t => t.el.style.display = showZ ? '' : 'none'); LZ.style.display = showZ ? '' : 'none'
+  for (const q of MK) place(q.el, V(q.m.x, q.m.y, .02))
+}
+const norm = (x, y) => { const n = Math.hypot(x, y) || 1; return [x / n, y / n] }
+
+// ---- views
+let view = 'iso'
+function setView(k) {
+  view = k
+  document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === k))
+  camera.zoom = 1; controls.target.set(0, .9, 0)
+  const R = 20
+  const dirs = {                                   // room-frame viewing directions (from the target towards the camera)
+    iso: [-.62, .62, .48],                           // behind the lift-off end, right-hand side, ~30 deg up: x grows to the right
+    top: [0, .002, 1], side: [0, 1, .02], follow: [-.62, .62, .48],
+  }
+  const [dx, dy, dz] = dirs[k], d = new THREE.Vector3(dx, dz, dy).normalize()
+  camera.position.copy(controls.target).addScaledVector(d, R)
+  if (k === 'follow') camera.zoom = 2.6
+  camera.updateProjectionMatrix(); controls.update()
+}
+document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view))
+
+function resize() {
+  const r = fig.getBoundingClientRect(), w = Math.max(1, r.width), h = Math.max(1, r.height)
+  renderer.setSize(w, h)
+  const aspect = w / h, halfH = Math.max(3.9, 6.6 / aspect)       // fit the 10 x 6 m room box with room for tick labels
+  camera.left = -halfH * aspect; camera.right = halfH * aspect; camera.top = halfH; camera.bottom = -halfH
+  camera.updateProjectionMatrix()
+  fatMats.forEach(m => m.resolution.set(w, h))
+  sizeScopes()
+}
+
+// ======================= time / state =======================
+function idxAt(t) { let lo = 0, hi = F.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; F[m][0] <= t ? lo = m : hi = m } return lo }
+function at(t) {
+  const i = idxAt(t), a = F[i], b = F[Math.min(i + 1, F.length - 1)], k = b[0] > a[0] ? Math.min(1, Math.max(0, (t - a[0]) / (b[0] - a[0]))) : 0
+  let dy = b[4] - a[4]; dy = Math.atan2(Math.sin(dy), Math.cos(dy))
+  return { i, x: a[1] + (b[1] - a[1]) * k, y: a[2] + (b[2] - a[2]) * k, z: a[3] + (b[3] - a[3]) * k, yaw: a[4] + dy * k, st: a[5], seen: a[6], armed: a[7], leg: a[8] }
+}
+// signals for the scope
+const SIG = { t: [], h: [], v: [], d: [], s: [] }
+F.forEach((f, i) => {
+  const p = F[Math.max(0, i - 1)], dtf = f[0] - p[0]
+  const tg = target(f[8])
+  SIG.t.push(f[0]); SIG.h.push(f[3]); SIG.v.push(dtf > 0 ? Math.hypot(f[1] - p[1], f[2] - p[2]) / dtf : 0)
+  SIG.d.push(Math.hypot(f[1] - tg.x, f[2] - tg.y)); SIG.s.push(LEVEL_OF[f[5]] ?? 0)
+})
+const legBounds = D.flights.map(fl => [fl.t0, fl.t1])
+
+// ======================= scope =======================
+const SC = [
+  { el: $('sc0'), sig: SIG.h, name: 'Height above pad h (m)', lim: [0, 2], ticks: [0, .5, 1, 1.5, 2], ref: D.cfg.height, refName: `${D.cfg.height} m set point` },
+  { el: $('sc1'), sig: SIG.v, name: 'Horizontal speed (m/s)', lim: [0, .5], ticks: [0, .1, .2, .3, .4, .5], ref: D.cfg.cap, refName: `${D.cfg.cap} m/s cap`, refCol: '#ff4040' },
+  { el: $('sc2'), sig: SIG.d, name: 'Distance to target marker (m)', lim: [0, 8], ticks: [0, 2, 4, 6, 8] },
+  { el: $('sc3'), sig: SIG.s, name: 'Mission state', lim: [-.5, 6.5], ticks: [0, 1, 2, 3, 4, 5, 6], labels: LEVELS, stairs: true },
+]
+let span = [0, T_END]
+function sizeScopes() { for (const s of SC) { const r = s.el.getBoundingClientRect(); s.el.width = Math.max(1, r.width * devicePixelRatio); s.el.height = Math.max(1, r.height * devicePixelRatio) } }
+function drawScope(t) {
+  const dpr = devicePixelRatio
+  for (const s of SC) {
+    const c = s.el, g = c.getContext('2d'), W2 = c.width, H2 = c.height
+    const padL = (s.labels ? 70 : 34) * dpr, padR = 8 * dpr, padT = 16 * dpr, padB = 13 * dpr
+    const pw = W2 - padL - padR, ph = H2 - padT - padB
+    const X = tt => padL + (tt - span[0]) / (span[1] - span[0]) * pw, Y = v => padT + (1 - (v - s.lim[0]) / (s.lim[1] - s.lim[0])) * ph
+    g.fillStyle = '#333'; g.fillRect(0, 0, W2, H2)
+    g.fillStyle = '#000'; g.fillRect(padL, padT, pw, ph)
+    g.font = `${10.5 * dpr}px Helvetica, Arial, sans-serif`; g.textBaseline = 'middle'
+    // grid
+    g.strokeStyle = '#3c3c3c'; g.lineWidth = 1; g.setLineDash([])
+    g.fillStyle = '#d9d9d9'; g.textAlign = 'right'
+    s.ticks.forEach((v, j) => { const y = Math.round(Y(v)) + .5; g.beginPath(); g.moveTo(padL, y); g.lineTo(padL + pw, y); g.stroke(); g.fillText(s.labels ? s.labels[j] : String(v), padL - 4 * dpr, y) })
+    const step = niceStep((span[1] - span[0]) / 8)
+    g.textAlign = 'center'; g.textBaseline = 'top'
+    for (let tt = Math.ceil(span[0] / step) * step; tt <= span[1] + 1e-6; tt += step) {
+      const x = Math.round(X(tt)) + .5; g.beginPath(); g.moveTo(x, padT); g.lineTo(x, padT + ph); g.stroke()
+      if (s === SC[3]) g.fillText(String(Math.round(tt)), x, padT + ph + 1 * dpr)
+    }
+    // flight boundaries
+    g.setLineDash([3 * dpr, 3 * dpr]); g.strokeStyle = '#777'
+    legBounds.forEach(([t0], n) => { if (t0 < span[0] || t0 > span[1]) return; const x = X(t0); g.beginPath(); g.moveTo(x, padT); g.lineTo(x, padT + ph); g.stroke() })
+    g.setLineDash([])
+    // reference
+    if (s.ref != null) { g.strokeStyle = s.refCol || '#00c0ff'; g.setLineDash([5 * dpr, 4 * dpr]); g.beginPath(); g.moveTo(padL, Y(s.ref)); g.lineTo(padL + pw, Y(s.ref)); g.stroke(); g.setLineDash([]) }
+    // trace up to t
+    g.save(); g.beginPath(); g.rect(padL, padT, pw, ph); g.clip()
+    g.strokeStyle = '#ffff00'; g.lineWidth = 1.4 * dpr; g.beginPath()
+    let started = false, prevY = 0
+    for (let j = 0; j < SIG.t.length && SIG.t[j] <= t; j++) {
+      const tt = SIG.t[j]; if (tt < span[0] - 1) continue; if (tt > span[1] + 1) break
+      const x = X(tt), y = Y(s.sig[j])
+      if (!started) { g.moveTo(x, y); started = true } else if (s.stairs) { g.lineTo(x, prevY); g.lineTo(x, y) } else g.lineTo(x, y)
+      prevY = y
+    }
+    g.stroke(); g.restore()
+    // title + legend
+    g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = '#d9d9d9'; g.fillText(s.name, padL, padT / 2 + 1)
+    if (s.refName) { g.textAlign = 'right'; g.fillStyle = s.refCol || '#00c0ff'; g.fillText(s.refName, padL + pw, padT / 2 + 1) }
+    // flight labels on the first scope
+    if (s === SC[0]) { g.textAlign = 'left'; legBounds.forEach(([t0], n) => { if (t0 >= span[0] && t0 <= span[1]) { g.fillStyle = legCol(n); g.fillText(`F${n + 1}`, X(t0) + 3 * dpr, padT + 8 * dpr) } }) }
+    // time cursor
+    if (t >= span[0] && t <= span[1]) { g.strokeStyle = '#ffffff'; g.lineWidth = 1; g.beginPath(); g.moveTo(Math.round(X(t)) + .5, padT); g.lineTo(Math.round(X(t)) + .5, padT + ph); g.stroke() }
+    s.X = X; s.padL = padL / dpr; s.pw = pw / dpr
+  }
+}
+const niceStep = r => { const p = 10 ** Math.floor(Math.log10(r)), m = r / p; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p }
+$('sc-all').onclick = () => { span = [0, T_END]; dirty = true }
+$('sc-leg').onclick = () => { const s = at(t), b = legBounds[s.leg] || [0, T_END]; span = [Math.max(0, b[0] - 3), Math.min(T_END, b[1] + 3)]; dirty = true }
+// seek by clicking / dragging any scope
+{
+  const sc = $('scope'); let drag = false
+  const seek = e => { const s = SC[0], r = s.el.getBoundingClientRect(); const f = (e.clientX - r.left - s.padL) / s.pw; t = Math.min(T_END, Math.max(0, span[0] + f * (span[1] - span[0]))); dirty = true }
+  sc.addEventListener('pointerdown', e => { drag = true; sc.setPointerCapture(e.pointerId); seek(e) })
+  sc.addEventListener('pointermove', e => drag && seek(e)); sc.addEventListener('pointerup', () => drag = false)
+}
+
+// ======================= panels =======================
+const tg = D.markers
+$('model').innerHTML = `<span>Markers <b>101</b> (${tg[0].x.toFixed(1)}, ${tg[0].y.toFixed(1)}) m · <b>102</b> (${tg[1].x.toFixed(1)}, ${tg[1].y.toFixed(1)}) m</span>
+  <span>Plan ${D.targets.map((x, n) => `<b>F${n + 1}</b> ${n === 0 ? 101 : D.targets[n - 1]} → ${x}`).join(' · ')}</span>
+  <span>Room ${L} × ${W} m · cruise ${D.cfg.height} m · search ${D.cfg.speed} m/s · wall clearance ${D.cfg.clear} m</span>`
+$('stoptime').value = T_END.toFixed(1)
+$('nflights').textContent = NLEG
+$('ax-sub').textContent = 'real Mission + lidar bubble code, simple 2-D room model; axes box = room walls'
+
+$('legend').innerHTML = D.targets.map((x, n) => `<i style="border-color:${legCol(n)}"></i><span>Flight ${n + 1} → ${x}</span>`).join('') +
+  `<i class="dash"></i><span>Planned zig-zag</span><i class="dashr"></i><span>${D.cfg.clear} m wall clearance</span><i class="patch"></i><span>Camera view (target seen)</span>`
+
+const cmd = $('cmd')
+D.events.forEach(ev => {
+  const d = document.createElement('div'); d.textContent = `${ev.t.toFixed(1).padStart(7)} s   F${ev.leg + 1}  ${ev.msg}`
+  if (/FAILSAFE|not found|took over/.test(ev.msg)) d.classList.add('fail')
+  d.onclick = () => { t = ev.t; dirty = true }; cmd.appendChild(d)
+})
+const prompt = document.createElement('div'); prompt.className = 'prompt'; prompt.textContent = '>> '; cmd.appendChild(prompt)
+
+const res = $('res')
+res.innerHTML = `<tr><th></th><th>Flight</th><th>From</th><th>To</th><th class="n">Time (s)</th><th class="n">Landing error (cm)</th><th>Result</th></tr>` +
+  D.flights.map((f, n) => `<tr data-n="${n}"><td class="rn">${n + 1}</td><td><span class="sw" style="background:${legCol(n)}"></span>F${f.n}</td><td>${f.from ?? 'off marker'}</td><td>${f.to}</td>
+    <td class="n">${(f.t1 - f.t0).toFixed(0)}</td><td class="n">${f.err_cm.toFixed(1)}</td>
+    <td class="${f.err_cm < 25 ? 'ok' : 'bad'}">${f.err_cm < 25 ? 'landed on marker' : (f.failsafe ? 'not found, failsafe land' : 'missed marker')}</td></tr>`).join('')
+const okN = D.flights.filter(f => f.err_cm < 25).length
+$('totals').innerHTML = `${okN} of ${D.flights.length} flights on target (limit 25 cm) · closest wall ${D.summary.min_wall} m (limit ${D.cfg.clear}) · top speed ${D.summary.max_speed} m/s (cap ${D.cfg.cap})`
+
+// ======================= transport =======================
+let t = 0, playing = false, pace = 8, dirty = true
+const RUN_IC = '<path d="M6 4.5 19.5 12 6 19.5z" fill="#2a9d3a"/>', PAUSE_IC = '<rect x="6" y="5" width="4" height="14" fill="#3c3c3c"/><rect x="14" y="5" width="4" height="14" fill="#3c3c3c"/>'
+function setPlaying(p) { playing = p; if (p && t >= T_END) t = 0; $('run-ic').innerHTML = p ? PAUSE_IC : RUN_IC; $('run-tx').textContent = p ? 'Pause' : (t > 0 && t < T_END ? 'Continue' : 'Run') }
+$('b-run').onclick = () => setPlaying(!playing)
+$('b-stop').onclick = () => { setPlaying(false); t = 0; dirty = true; setPlaying(false) }
+$('b-back').onclick = () => { t = Math.max(0, t - 5); dirty = true }
+$('b-fwd').onclick = () => { t = Math.min(T_END, t + 5); dirty = true }
+$('pace').onchange = e => { pace = +e.target.value; $('st-pace').textContent = pace + '×' }
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'SELECT') return
+  if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing) }
+  if (e.code === 'ArrowRight') $('b-fwd').click()
+  if (e.code === 'ArrowLeft') $('b-back').click()
+})
+{
+  const pg = $('prog'); let drag = false
+  const seek = e => { const r = pg.getBoundingClientRect(); t = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * T_END; dirty = true }
+  pg.addEventListener('pointerdown', e => { drag = true; pg.setPointerCapture(e.pointerId); seek(e) })
+  pg.addEventListener('pointermove', e => drag && seek(e)); pg.addEventListener('pointerup', () => drag = false)
+}
+setPlaying(false)
+
+// ======================= frame =======================
+let lastEv = -2, lastRow = -2, lastT = -1
+function update(dt) {
+  if (playing) { t += dt * pace; dirty = true; if (t >= T_END) { t = T_END; setPlaying(false) } }
+  const s = at(t)
+  drone.position.copy(V(s.x, s.y, s.z + BODY_Y)); drone.rotation.y = -s.yaw
+  for (const p of props) { if (s.armed) p.blade.rotation.y += p.dir * dt * 60; p.disc.material.opacity = s.armed ? .18 : .05 }
+  trails.forEach((tr, n) => {
+    if (!tr) return
+    let c = 0; while (c < tr.ix.length && tr.ix[c] <= s.i) c++
+    tr.l.visible = tr.sh.visible = c > 1
+    tr.l.geometry.instanceCount = Math.max(0, c - 1); tr.sh.geometry.instanceCount = Math.max(0, c - 1)
+  })
+  showPlan(t)
+
+  // camera footprint (image top = nose)
+  const hc = Math.max(.05, s.z + D.cam.pix_h - D.cam.cam_down), along = hc * Math.tan(D.cam.vfov / 2), across = hc * Math.tan(D.cam.hfov / 2)
+  const cy = Math.cos(s.yaw), sy = Math.sin(s.yaw), cx = s.x + D.cam.fwd * cy, cyy = s.y + D.cam.fwd * sy
+  const corner = (f, r) => V(cx + f * cy - r * sy, cyy + f * sy + r * cy, .008)
+  const cs = [corner(along, -across), corner(along, across), corner(-along, across), corner(-along, -across)], apex = V(cx, cyy, hc)
+  const arr = fpGeo.attributes.position.array; let k = 0
+  for (let j = 0; j < 4; j++) { const a = cs[j], b = cs[(j + 1) % 4]; arr.set([a.x, a.y, a.z, b.x, b.y, b.z], k); k += 6; arr.set([apex.x, apex.y, apex.z, a.x, a.y, a.z], k); k += 6 }
+  fpGeo.attributes.position.needsUpdate = true; fpGeo.computeBoundingSphere()
+  fpFill.position.copy(V(cx, cyy, .007)); fpFill.scale.set(2 * along, 2 * across, 1); fpFill.rotation.z = -s.yaw
+  const fc = s.seen ? 0x2e8b57 : 0x808080
+  fpFill.material.color.setHex(fc); fpFill.material.opacity = s.seen ? .2 : .1; fpLines.material.color.setHex(fc)
+
+  if (view === 'follow') { const p = drone.position; controls.target.lerp(p, Math.min(1, dt * 4)); camera.position.lerp(p.clone().add(new THREE.Vector3(-.62, .48, .62).normalize().multiplyScalar(20)), Math.min(1, dt * 4)) }
+
+  if (!dirty && !playing && view !== 'follow') return
+  // data tip
+  const tgm = target(s.leg), d = Math.hypot(s.x - tgm.x, s.y - tgm.y)
+  $('tip').innerHTML = `<b>F${s.leg + 1}</b>  ${s.st}<br>x ${s.x.toFixed(2)}  y ${s.y.toFixed(2)}  z ${s.z.toFixed(2)} m<br>heading ${Math.round(((s.yaw * 180 / Math.PI) % 360 + 360) % 360)}°  · to ${tgm.id}: ${d.toFixed(2)} m<br>camera: ${s.seen ? `<b style="color:#237a3b">marker ${tgm.id} in view</b>` : 'no target in view'}`
+  $('st-t').textContent = t.toFixed(2)
+  $('st-run').textContent = playing ? 'Running' : (t >= T_END ? 'Finished' : t > 0 ? 'Paused' : 'Ready')
+  $('st-flight').textContent = `Flight ${s.leg + 1} of ${NLEG} · ${s.st}`
+  $('prog-i').style.width = (t / T_END * 100) + '%'
+  let cur = -1; D.events.forEach((ev, j) => { if (ev.t <= t) cur = j })
+  if (cur !== lastEv) {
+    [...cmd.children].forEach((el, j) => { if (el === prompt) return; el.classList.toggle('past', j <= cur); el.classList.toggle('now', j === cur) })
+    const el = cmd.children[cur] || cmd.children[0]; if (el) cmd.scrollTop = el.offsetTop - cmd.clientHeight + 2 * el.offsetHeight; lastEv = cur   // scroll the log only, never the page
+  }
+  if (s.leg !== lastRow) { res.querySelectorAll('tr[data-n]').forEach(r => r.classList.toggle('cur', +r.dataset.n === s.leg)); lastRow = s.leg }
+  drawScope(t)
+  dirty = false
+}
+let last = performance.now()
+function tick(now) {
+  const dt = Math.min(.1, Math.max(0, (now - last) / 1000)); last = now
+  update(dt); controls.update(); layoutAxes(); renderer.render(scene, camera); requestAnimationFrame(tick)
+}
+addEventListener('resize', () => { resize(); dirty = true })
+const Q = new URLSearchParams(location.search)
+if (Q.has('t')) t = Math.min(T_END, Math.max(0, +Q.get('t') || 0))
+resize(); setView(Q.get('view') || 'iso')
+if (Q.has('rec')) {                       // video export: frames are rendered on demand, camera given as azimuth/elevation/zoom around a target blend
+  setPlaying(false)
+  window.recFrame = (tt, az, el, zoom, follow, dtf) => {
+    t = Math.min(T_END, Math.max(0, tt)); dirty = true; view = 'rec'
+    update(dtf || 0)
+    const p = drone.position, c = new THREE.Vector3(0, .9, 0).lerp(p, follow)
+    const d = new THREE.Vector3(-Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az))
+    controls.target.copy(c); camera.position.copy(c).addScaledVector(d, 20); camera.zoom = zoom
+    camera.lookAt(c); camera.updateProjectionMatrix()
+    layoutAxes(); renderer.render(scene, camera); return T_END
+  }
+  window.recReady = true
+} else { setPlaying(!Q.has('pause')); requestAnimationFrame(tick) }
+</script>
+</body>
+</html>

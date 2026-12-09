@@ -1,0 +1,12 @@
+# MAVLink serial<->TCP bridge so the laptop GCS can reach the Pixhawk through the Pi. Not enabled by default.
+[Unit]
+Description=X500 MAVLink bridge
+After=network.target
+[Service]
+User=pi
+WorkingDirectory=/home/pi/x500-companion/app
+ExecStart=/home/pi/x500-companion/.venv/bin/python tools/mavbridge.py --allow 192.168.10.95,192.168.20.95,192.168.1.10,127.0.0.1
+Restart=on-failure
+RestartSec=3
+[Install]
+WantedBy=multi-user.target

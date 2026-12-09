@@ -1,0 +1,99 @@
+# X500 companion computer (Raspberry Pi 4, Ubuntu 24.04) — every number you may want to change is here.
+# Values marked CHECK depend on how YOU mounted things: measure and confirm them before flying.
+
+[safety]
+# MASTER LOCK. While false (the default) the Pi can LISTEN, run the lidar/camera and compute what it WOULD do,
+# but it can never arm, take off, change mode or send a velocity to the autopilot.
+# Flying needs BOTH this = true AND the --fly command-line flag.
+flight_enabled = false
+
+[fc]
+# Pi <-> Pixhawk link. The Pixhawk is plugged into the Pi by USB: if02 is the autopilot's SERIAL7 (MAVLink2).
+device = "/dev/serial/by-id/usb-Holybro_Pixhawk6C_XXXXXXXXXXXXXXXXXXXXXXXX-if02"
+baud = 115200
+send_obstacle_distance = true      # also feed the lidar to ArduPilot (OBSTACLE_DISTANCE, 72 sectors)
+guided_mode_id = 4                 # ArduCopter GUIDED
+land_mode_id = 9                   # ArduCopter LAND
+
+[switches]
+# CH7 is a 3-position switch (RC_CHANNELS as the autopilot reports it):
+#   LOW    (<= low_max_us)   = off. CH6 flies the drone as usual (Stabilize / AltHold / Loiter / FlowHold ...)
+#   MIDDLE                   = AUTONOMOUS: the Pi switches to Guided and runs the mission (arm with CH5 first)
+#   HIGH   (>= high_min_us)  = MANUAL TAKE-OVER / ABORT: the autopilot itself jumps to FlowHold (RC7_OPTION=71), the Pi stops sending
+# To start, CH7 must first be seen LOW, then MIDDLE.
+ch = 7
+low_max_us = 1300
+high_min_us = 1700
+mode_ch = 6                  # the flight-mode channel (FLTMODE_CH); the Pi uses it to hand the right mode back if you drop CH7 to LOW
+
+[mission]
+flight_height_m = 1.0        # height above the pad (rangefinder). Camera sees ~1.4 m x 0.77 m at 1 m, so the lane step must be <= ~0.6 m. Flow quality is best this low.
+search_pattern = "grid"      # grid = fixed lanes below (clipped by the lidar) | zigzag = old automatic pattern
+grid_width_m = 6.0           # lane width: right HALF of it (3 m) from the start line, then left the full 6 m, then right the full 6 m ...
+grid_length_m = 9.0          # how far forward the lanes advance (9 m): 10 sweeps, 1 m apart
+grid_step_m = 0.6            # forward step between sweeps: the camera sees ~0.77 m forward at 1 m, so 0.6 m keeps every spot covered (1 m would leave gaps)
+grid_first_side = "right"
+runaway_speed_mps = 0.55       # ground speed above this for 0.4 s = runaway: cancel, BRAKE, hand control to the pilot (the Pi never commands more than 0.3)
+grid_land_if_not_found = true   # the lanes reach grid_length_m forward without the marker: LAND where the drone is (false = turn round and search back)
+takeoff_height_m = 0.6       # first Guided takeoff step, then the Pi holds flight_height with the rangefinder
+climb_speed_mps = 0.20 
+search_speed_mps = 0.25 # slow zig-zag
+approach_speed_mps = 0.10 
+descend_speed_mps = 0.12 
+lane_advance_m = 0           # forward step between zig-zag lanes. 0 = automatic: 80 % of what the downward camera sees along the flight direction
+relaunch_away_m = 2.5        # on a re-launch from the target marker, only accept it again after flying this far away from the launch point
+min_clearance_m = 0.61       # 2 ft: the drone never goes closer than this to a wall / obstacle, and HOLDS STILL while anything is inside it, until it moves away (lidar)
+wall_margin_m = 0.35         # extra room kept when choosing the zig-zag turning points
+land_xy_tol_m = 0.10         # must be this close to the marker (horizontal) before descending
+land_hand_off_height_m = 0.30 # below this the autopilot's own LAND finishes the job
+max_search_s = 600
+max_leg_s = 900
+min_battery_v = 21.0         # loaded voltage that ends the mission (land)
+auto_arm = false             # true = Pi arms by itself for the next leg. Props are on: leave false unless you want that.
+
+# FIRST REAL FLIGHT = ONE leg: lift off from marker 101, search, land on marker 102.
+# (For a second leg - launch again and land on 102 again - add:  [[mission.legs]]  name = "leg 2"  target_marker = 102)
+[[mission.legs]]
+name = "leg 1: lift-off -> landing"
+target_marker = 102
+
+[smooth]
+max_accel_mps2 = 0.15 # velocity commands are slew-limited so every move starts/stops gently
+max_yaw_rate_dps = 8 
+kp_xy = 0.8
+kp_z = 1.2
+max_vz_mps = 0.20 
+speed_limit_mps = 0.30 # absolute cap on horizontal speed in autonomous mode
+
+[camera]
+backend = "v4l2"             # v4l2 (D415 colour stream as a normal webcam) | realsense | sim
+device = 4                   # the D415 colour node on this Pi is /dev/video4 (tools/camera_check.py --list)
+width = 1280
+height = 720
+fps = 30
+hfov_deg = 69.4              # D415 colour sensor field of view (datasheet)
+# Mounting, body frame (forward, right, down) relative to the Pixhawk:
+offset_forward_m = -0.1553   # MEASURED by the user: RealSense is 155.3 mm BEHIND the centre (toward the tail, opposite to the nose)
+offset_right_m = 0.0
+offset_down_m = 0.16        # camera ~16 cm above the ground, Pixhawk ~33 cm: ~0.16-0.17 m below the Pixhawk (CHECK: measure if you can)
+pitch_down_deg = 90.0        # the D415 points STRAIGHT DOWN (user confirmed). 0 would be straight ahead.
+image_rotation_deg = 0 # CHECK: 0 = top of the image is the drone's nose; run tools/camera_check.py --orient to find out (0/90/180/270)
+height_at_rest_m = 0.16      # camera height above the floor while sitting on the pad (15-17 cm)
+latency_s = 0.08             # image age compensation
+marker_size_m = 0.15         # black square of the printed marker (make_markers.py: 150 mm)
+dictionary = "ARUCO_ORIGINAL"
+
+[lidar]
+backend = "rplidar"          # rplidar | sim
+port = "/dev/ttyUSB0"        # CHECK: /dev/serial/by-id/... of the RPLIDAR USB adapter
+baud = 256000                # A2M12
+yaw_offset_deg = 180.0 # CHECK: where the lidar's 0 deg points relative to the drone nose (clockwise +)
+clockwise = true             # RPLIDAR angles increase clockwise seen from above
+min_valid_m = 0.20           # ignore returns closer than this (drone's own frame)
+max_valid_m = 12.0           # A2M12 spec range
+mask_deg = [[124.0, 152.0, 0.5]]   # the drone's own rear-right structure at 0.37-0.44 m (seen in every turn): ignore returns closer than 0.5 m in this wedge only
+motor_pwm = 600              # A2M12 spin speed command (default)
+scan_mode = "standard"        # standard = 4 kSa/s (validated in all flight tests). "express" doubles the points but is more CPU work and stalled once under load.
+
+[logging]
+dir = "logs"

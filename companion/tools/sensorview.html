@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>X500 Sensor View</title>
+<style>
+  :root { --bg:#10151c; --card:#18202a; --ink:#e8eef5; --mute:#8fa1b3; --line:#2a3644; --ok:#46d68c; --warn:#ffc857; --bad:#ff6b6b; --acc:#35d0ff; --nose:#ffd23f; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui, sans-serif; }
+  header { padding:10px 16px; display:flex; gap:14px; align-items:center; flex-wrap:wrap; border-bottom:1px solid var(--line); }
+  header h1 { font-size:17px; margin:0; }
+  .pill { background:var(--card); border:1px solid var(--line); border-radius:99px; padding:3px 10px; font-size:13px; color:var(--mute); }
+  .pill.ok { color:var(--ok); } .pill.bad { color:var(--bad); }
+  main { display:grid; grid-template-columns: 1fr 1fr; gap:14px; padding:14px 16px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; }
+  h2 { font-size:15px; margin:0 0 8px; display:flex; justify-content:space-between; align-items:baseline; }
+  h2 small { color:var(--mute); font-weight:400; }
+  .stage { position:relative; width:100%; background:#000; border-radius:8px; overflow:hidden; touch-action:none; }
+  .stage img, .stage canvas { display:block; width:100%; height:auto; }
+  .stage canvas.ov { position:absolute; inset:0; }
+  .tools { display:flex; gap:6px; flex-wrap:wrap; margin:8px 0; }
+  button { background:#223040; color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:7px 12px; font:inherit; cursor:pointer; }
+  button.on { background:var(--acc); color:#04202b; border-color:var(--acc); font-weight:600; }
+  button.go { background:var(--ok); color:#06210f; border-color:var(--ok); font-weight:600; }
+  button:disabled { opacity:.4; cursor:default; }
+  .res { font-family: ui-monospace, monospace; background:#0c1218; border-radius:8px; padding:8px 10px; margin-top:6px; font-size:14px; }
+  .res b { color:var(--nose); }
+  ol, ul { margin:6px 0 0 18px; padding:0; color:var(--mute); font-size:14px; }
+  .foot { padding:0 16px 24px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  #msg { color:var(--mute); }
+  select, input[type=checkbox] { font:inherit; }
+  select { background:#223040; color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>X500 Sensor View</h1>
+  <span class="pill" id="pCam">camera …</span>
+  <span class="pill" id="pLid">lidar …</span>
+  <span class="pill">read-only: this page never talks to the autopilot</span>
+</header>
+
+<main>
+  <section>
+    <h2>Camera (straight down) <small id="camInfo"></small></h2>
+    <div class="stage" id="camStage"><img id="cam" alt="camera"><canvas class="ov" id="camOv"></canvas></div>
+    <div class="tools">
+      <button id="tNose" class="on">Draw NOSE arrow</button>
+      <button id="tClearCam">Clear</button>
+      <label class="pill"><input type="checkbox" id="snap" checked> snap to 0/90/180/270</label>
+    </div>
+    <ol>
+      <li>Put something in front of the drone's nose (your hand, the marker) so you can see which side of the image it is.</li>
+      <li>Drag an arrow on the image <b>toward the drone's nose</b> (front).</li>
+    </ol>
+    <div class="res" id="camRes">image_rotation_deg: current <b id="camCur">–</b> &nbsp; new <b id="camNew">–</b></div>
+  </section>
+
+  <section>
+    <h2>Lidar (as the lidar sees it) <small id="lidInfo"></small></h2>
+    <div class="stage" id="lidStage"><canvas id="lid" width="720" height="720"></canvas><canvas class="ov" id="lidOv" width="720" height="720"></canvas></div>
+    <div class="tools">
+      <button id="tLNose" class="on">Click NOSE direction</button>
+      <button id="tMask">Drag a MASK arc</button>
+      <button id="tLClear">Clear</button>
+      <select id="range"><option value="2">2 m</option><option value="4">4 m</option><option value="8">8 m</option><option value="12" selected>12 m (max)</option></select>
+    </div>
+    <ol>
+      <li>The top of the plot is the lidar's own 0°, angles go clockwise. Walk a box/hand to the front of the drone: you see the dots move.</li>
+      <li><b>Click</b> where the drone's nose is (the yellow arrow). A mask hides only the CLOSE returns (under 0.4 m) of parts of the drone the lidar sees (antenna cable, legs): <b>drag</b> along the circle to cover them.</li>
+    </ol>
+    <div class="res">yaw_offset_deg: current <b id="yawCur">–</b> &nbsp; new <b id="yawNew">–</b><br>masks (body frame): <b id="maskTxt">none</b></div>
+  </section>
+</main>
+
+<div class="foot">
+  <button class="go" id="apply" disabled>Save to config.toml</button>
+  <button id="noteBtn">Add note…</button>
+  <span id="msg">Draw at least one thing to enable Save. Saving also stores a snapshot + notes in <code>annotations/</code>. Nothing here can move the drone.</span>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const st = { cfg: null, camNew: null, camArrow: null, yawNew: null, lidNoseRaw: null, masksRaw: [], notes: [], state: null };
+let camMode = 'nose', lidMode = 'nose'; const hist = [];
+const rad = d => d * Math.PI / 180, mod360 = a => ((a % 360) + 360) % 360;
+
+// ---------- camera
+const cam = $('cam'), camOv = $('camOv'), camCtx = camOv.getContext('2d');
+function loadFrame() { const i = new Image(); i.onload = () => { cam.src = i.src; setTimeout(loadFrame, 120); }; i.onerror = () => setTimeout(loadFrame, 600); i.src = '/cam.jpg?' + Date.now(); }
+loadFrame();
+function camSize() { camOv.width = cam.clientWidth; camOv.height = cam.clientHeight; }
+function ptr(e, el) { const r = el.getBoundingClientRect(); return [(e.clientX - r.left) * el.width / r.width, (e.clientY - r.top) * el.height / r.height]; }
+let drag = null;
+camOv.addEventListener('pointerdown', e => { camOv.setPointerCapture(e.pointerId); drag = { a: ptr(e, camOv), b: ptr(e, camOv) }; });
+camOv.addEventListener('pointermove', e => { if (drag) { drag.b = ptr(e, camOv); drawCam(); } });
+camOv.addEventListener('pointerup', e => {
+  if (!drag) return; drag.b = ptr(e, camOv);
+  const dx = drag.b[0] - drag.a[0], dy = drag.b[1] - drag.a[1];
+  if (Math.hypot(dx, dy) > 25) { st.camArrow = { a: drag.a, b: drag.b }; let ang = mod360(Math.atan2(dx, -dy) * 180 / Math.PI);
+    if ($('snap').checked) ang = mod360(Math.round(ang / 90) * 90); st.camNew = Math.round(ang) % 360; }
+  drag = null; refreshUI(); drawCam();
+});
+function drawCam() {
+  camSize(); const c = camCtx, W = camOv.width, H = camOv.height; c.clearRect(0, 0, W, H);
+  c.strokeStyle = 'rgba(255,255,255,.25)'; c.lineWidth = 1; c.beginPath(); c.moveTo(W / 2, 0); c.lineTo(W / 2, H); c.moveTo(0, H / 2); c.lineTo(W, H / 2); c.stroke();
+  const fw = st.state ? st.state.frame[0] : 1280, s = W / fw;
+  for (const d of (st.state ? st.state.dets : [])) {
+    c.strokeStyle = '#46d68c'; c.lineWidth = 3; c.beginPath(); d.corners.forEach((p, i) => i ? c.lineTo(p[0] * s, p[1] * s) : c.moveTo(p[0] * s, p[1] * s)); c.closePath(); c.stroke();
+    c.fillStyle = '#46d68c'; c.font = '600 15px system-ui'; c.fillText(`id ${d.id}  ${d.range} m  fwd ${d.fwd} right ${d.right}`, d.corners[0][0] * s, d.corners[0][1] * s - 6);
+  }
+  // what the CURRENT config says is the nose direction
+  if (st.cfg) { const a = rad(st.cfg.image_rotation_deg); arrow(c, W / 2, H / 2, W / 2 + Math.sin(a) * H * .28, H / 2 - Math.cos(a) * H * .28, 'rgba(53,208,255,.9)', 'config nose', true); }
+  const A = drag ? drag : st.camArrow; if (A) arrow(c, A.a[0], A.a[1], A.b[0], A.b[1], '#ffd23f', 'NOSE');
+}
+function arrow(c, x0, y0, x1, y1, col, label, dash) {
+  c.save(); c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 4; if (dash) c.setLineDash([8, 6]);
+  c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); c.setLineDash([]);
+  const a = Math.atan2(y1 - y0, x1 - x0); c.beginPath(); c.moveTo(x1, y1); c.lineTo(x1 - 16 * Math.cos(a - .4), y1 - 16 * Math.sin(a - .4)); c.lineTo(x1 - 16 * Math.cos(a + .4), y1 - 16 * Math.sin(a + .4)); c.closePath(); c.fill();
+  if (label) { c.font = '700 14px system-ui'; c.fillText(label, x1 + 8, y1 + 4); } c.restore();
+}
+
+// ---------- lidar
+const lid = $('lid'), lctx = lid.getContext('2d'), lov = $('lidOv'), lo = lov.getContext('2d');
+const R = () => 330, CX = 360, CY = 360;
+const polar = (ang, d, rng) => [CX + Math.sin(rad(ang)) * d / rng * R(), CY - Math.cos(rad(ang)) * d / rng * R()];
+function drawLidar() {
+  const rng = +$('range').value, c = lctx; c.clearRect(0, 0, 720, 720); c.fillStyle = '#05080c'; c.fillRect(0, 0, 720, 720);
+  c.strokeStyle = '#1e2a36'; c.fillStyle = '#5d7184'; c.font = '13px system-ui'; c.lineWidth = 1;
+  for (let m = 1; m <= rng; m += (rng > 4 ? 2 : 1)) { c.beginPath(); c.arc(CX, CY, m / rng * R(), 0, 7); c.stroke(); c.fillText(m + ' m', CX + 4, CY - m / rng * R() - 3); }
+  for (let a = 0; a < 360; a += 30) { const p = polar(a, rng, rng); c.beginPath(); c.moveTo(CX, CY); c.lineTo(p[0], p[1]); c.stroke(); const q = polar(a, rng * 1.06, rng); c.fillText(a + '°', q[0] - 10, q[1] + 4); }
+  const cur = st.state ? st.state.lidar : [];
+  if (cur.length && (!hist.length || hist[hist.length - 1].revs !== st.state.revs)) { hist.push({ revs: st.state.revs, pts: cur }); if (hist.length > 4) hist.shift(); }
+  hist.forEach((hh, i) => { const last = i === hist.length - 1; c.fillStyle = last ? '#35d0ff' : `rgba(53,208,255,${0.12 + 0.1 * i})`; const sz = last ? 4 : 3;
+    for (const [a, d] of hh.pts) { if (d > rng) continue; const p = polar(a, d, rng); c.fillRect(p[0] - sz / 2, p[1] - sz / 2, sz, sz); } });
+  // drone icon (rotated so its nose follows the annotation, or the config)
+  const yaw = st.lidNoseRaw != null ? st.lidNoseRaw : st.cfg ? mod360(-st.cfg.yaw_offset_deg) : 0;
+  c.save(); c.translate(CX, CY); c.rotate(rad(yaw)); c.fillStyle = '#ffd23f'; c.strokeStyle = '#ffd23f'; c.lineWidth = 3;
+  for (const [x, y] of [[-14, -14], [14, -14], [-14, 14], [14, 14]]) { c.beginPath(); c.arc(x, y, 8, 0, 7); c.stroke(); }
+  c.beginPath(); c.moveTo(0, -30); c.lineTo(9, -12); c.lineTo(-9, -12); c.closePath(); c.fill(); c.restore();
+  // masks
+  const off = st.yawNew != null ? st.yawNew : st.cfg ? st.cfg.yaw_offset_deg : 0;
+  const masks = st.masksRaw.map(m => [m[0], m[1]]);
+  c.fillStyle = 'rgba(255,107,107,.25)'; c.strokeStyle = 'rgba(255,107,107,.8)';
+  for (const [lo_, hi_] of masks) { c.beginPath(); c.moveTo(CX, CY); const a0 = rad(lo_ - 90), a1 = rad(hi_ - 90); c.arc(CX, CY, R(), a0, a1 < a0 ? a1 + 2 * Math.PI : a1); c.closePath(); c.fill(); c.stroke(); }
+}
+function drawLidOv(tmp) {
+  lo.clearRect(0, 0, 720, 720);
+  if (st.cfg) { const a = mod360(-st.cfg.yaw_offset_deg); const p = polar(a, 1, 1); arrow(lo, CX, CY, CX + (p[0] - CX) * .9, CY + (p[1] - CY) * .9, 'rgba(53,208,255,.9)', 'config nose', true); }
+  if (st.lidNoseRaw != null) { const p = polar(st.lidNoseRaw, 1, 1); arrow(lo, CX, CY, CX + (p[0] - CX) * .95, CY + (p[1] - CY) * .95, '#ffd23f', 'NOSE'); }
+  if (tmp) { lo.save(); lo.strokeStyle = '#ff6b6b'; lo.lineWidth = 6; lo.beginPath(); const a0 = rad(tmp[0] - 90), a1 = rad(tmp[1] - 90); lo.arc(CX, CY, R() + 4, a0, a1 < a0 ? a1 + 2 * Math.PI : a1); lo.stroke(); lo.restore(); }
+}
+const rawAng = e => { const [x, y] = ptr(e, lov); return mod360(Math.atan2(x - CX, -(y - CY)) * 180 / Math.PI); };
+let ldrag = null;
+lov.addEventListener('pointerdown', e => { lov.setPointerCapture(e.pointerId); ldrag = { a: rawAng(e), b: rawAng(e), moved: false }; });
+lov.addEventListener('pointermove', e => { if (!ldrag) return; ldrag.b = rawAng(e); ldrag.moved = true; if (lidMode === 'mask') drawLidOv([ldrag.a, ldrag.b]); });
+lov.addEventListener('pointerup', e => {
+  if (!ldrag) return; ldrag.b = rawAng(e);
+  if (lidMode === 'nose') { st.lidNoseRaw = Math.round(ldrag.b); st.yawNew = mod360(-st.lidNoseRaw); }
+  else if (Math.abs(((ldrag.b - ldrag.a + 540) % 360) - 180) < 175 && ldrag.moved) st.masksRaw.push([Math.round(ldrag.a), Math.round(ldrag.b)]);
+  ldrag = null; refreshUI(); drawLidar(); drawLidOv();
+});
+
+// ---------- UI
+function refreshUI() {
+  $('camCur').textContent = st.cfg ? st.cfg.image_rotation_deg + '°' : '–'; $('camNew').textContent = st.camNew != null ? st.camNew + '°' : '–';
+  $('yawCur').textContent = st.cfg ? st.cfg.yaw_offset_deg.toFixed(1) + '°' : '–'; $('yawNew').textContent = st.yawNew != null ? st.yawNew.toFixed(0) + '°' : '–';
+  const off = st.yawNew != null ? st.yawNew : (st.cfg ? st.cfg.yaw_offset_deg : 0);
+  $('maskTxt').textContent = st.masksRaw.length ? st.masksRaw.map(m => `${mod360(m[0] + off)}°→${mod360(m[1] + off)}°`).join('  ') : 'none (current: ' + (st.cfg && st.cfg.mask_deg.length ? JSON.stringify(st.cfg.mask_deg) : 'none') + ')';
+  $('apply').disabled = !(st.camNew != null || st.yawNew != null || st.masksRaw.length);
+}
+$('tNose').onclick = () => { camMode = 'nose'; };
+$('tClearCam').onclick = () => { st.camArrow = null; st.camNew = null; refreshUI(); drawCam(); };
+$('tLNose').onclick = () => { lidMode = 'nose'; $('tLNose').classList.add('on'); $('tMask').classList.remove('on'); };
+$('tMask').onclick = () => { lidMode = 'mask'; $('tMask').classList.add('on'); $('tLNose').classList.remove('on'); };
+$('tLClear').onclick = () => { st.lidNoseRaw = null; st.yawNew = null; st.masksRaw = []; refreshUI(); drawLidar(); drawLidOv(); };
+$('range').onchange = () => drawLidar();
+$('noteBtn').onclick = () => { const t = prompt('Note (saved with the snapshot):'); if (t) { st.notes.push({ t: new Date().toISOString(), text: t }); $('msg').textContent = st.notes.length + ' note(s) will be saved with the next Save.'; $('apply').disabled = false; } };
+$('apply').onclick = async () => {
+  const off = st.yawNew != null ? st.yawNew : (st.cfg ? st.cfg.yaw_offset_deg : 0);
+  const body = { notes: st.notes };
+  if (st.camNew != null) body.image_rotation_deg = st.camNew;
+  if (st.yawNew != null) body.yaw_offset_deg = st.yawNew;
+  if (st.masksRaw.length) body.mask_deg = st.masksRaw.map(m => [mod360(m[0] + off), mod360(m[1] + off), 0.40]);   // ignore only returns closer than 0.40 m (cable / frame)
+  if (!confirm('Write these to config.toml on the Pi?\n' + JSON.stringify(body, null, 1))) return;
+  const r = await (await fetch('/api/apply', { method: 'POST', body: JSON.stringify(body) })).json();
+  $('msg').textContent = r.ok ? 'Saved to config.toml (backup made) + ' + r.saved : 'Failed: ' + (r.error || '?');
+  if (r.ok) { st.cfg = r.config; st.camArrow = null; st.camNew = null; st.yawNew = null; st.lidNoseRaw = null; st.masksRaw = []; refreshUI(); drawCam(); drawLidar(); drawLidOv(); }
+};
+
+async function poll() {
+  try {
+    const s = await (await fetch('/state.json')).json(); st.state = s; st.cfg = s.config;
+    $('pCam').textContent = s.cam_err ? 'camera: ' + s.cam_err : `camera ${s.frame[0]}x${s.frame[1]} · ${s.cam_fps} fps` + (s.dets.length ? ` · markers ${s.dets.map(d => d.id).join(',')}` : '');
+    $('pCam').className = 'pill ' + (s.cam_err ? 'bad' : 'ok');
+    $('pLid').textContent = s.lidar_err && s.lidar_err !== 'off' && s.lidar_err !== '' ? 'lidar: ' + s.lidar_err : `lidar ${s.lidar.length} points · ${s.revs} revs`;
+    $('pLid').className = 'pill ' + (s.lidar_err && s.lidar_err !== '' ? 'bad' : 'ok');
+    refreshUI(); drawCam(); drawLidar(); if (!ldrag) drawLidOv();
+  } catch (e) { $('pCam').textContent = 'page cannot reach the Pi'; $('pCam').className = 'pill bad'; }
+  setTimeout(poll, 250);
+}
+poll();
+</script>
+</body>
+</html>

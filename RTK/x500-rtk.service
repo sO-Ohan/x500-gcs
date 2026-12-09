@@ -1,0 +1,13 @@
+# RTK correction relay: GCS base station -> this Pi -> Pixhawk (via x500-bridge) and optional rover serial. Installed by RTK/deploy_pi.sh.
+[Unit]
+Description=X500 RTK correction relay
+After=network.target x500-bridge.service
+Wants=x500-bridge.service
+[Service]
+User=pi
+WorkingDirectory=/home/pi/x500-companion/rtk
+ExecStart=/home/pi/x500-companion/.venv/bin/python pi_relay.py --allow 192.168.10.95,192.168.20.95,192.168.1.10,127.0.0.1
+Restart=on-failure
+RestartSec=3
+[Install]
+WantedBy=multi-user.target

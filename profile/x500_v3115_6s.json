@@ -1,0 +1,556 @@
+{
+ "id": "x500-v3115-6s",
+ "name": "X500 V1 \u00b7 T-Motor V3115 KV400 \u00b7 6S \u00b7 Pixhawk 6C",
+ "firmware_tested": "ArduCopter 4.7.1",
+ "hardware": [
+  {
+   "cat": "Flight controller",
+   "name": "Holybro Pixhawk 6C",
+   "detail": "STM32H743, ArduCopter 4.7.1. Ports: TELEM1=SERIAL1 (UART7), TELEM2=SERIAL2 (UART5), GPS1=SERIAL3 (USART1), GPS2=SERIAL4 (UART8), TELEM3=SERIAL5 (USART2).",
+   "src": "https://ardupilot.org/copter/docs/common-holybro-pixhawk6C.html"
+  },
+  {
+   "cat": "Frame",
+   "name": "Holybro X500 V1",
+   "detail": "500 mm wheelbase, quad-X, 16 mm carbon arms. CAD: 148x148 mm plates, landing gear ~213 mm below bottom plate.",
+   "src": "CAD snapshot + https://docs.px4.io/v1.11/en/frames_multicopter/holybro_x500_pixhawk4"
+  },
+  {
+   "cat": "Motors",
+   "name": "T-Motor Velox V3115 KV400 x4",
+   "detail": "12N14P, 113.4 g with cable, 37.2x51.1 mm, Rm 145 mohm, I0 0.59 A @10 V, peak 41 A / 1982 W for 10 s. T-Motor rates it 3-12S for 8-11 in props.",
+   "src": "https://store.tmotor.com/product/V3115-fpv-motor.html"
+  },
+  {
+   "cat": "Propellers",
+   "name": "Gemfan 1050 Cinelifter 3-blade, 10.5 in",
+   "detail": "Glass-fibre nylon. ArduPilot 'first flight' table row used: 10 in.",
+   "src": "user"
+  },
+  {
+   "cat": "ESCs",
+   "name": "AT75A 2-6S fixed-wing ESC x4",
+   "detail": "75 A continuous / 95 A peak, 2-6S, ~82 g, sold as T-Motor AT75A / LigPower AT75A. FIXED-WING firmware: plain PWM only (no DShot), may have soft-start/governor-like throttle response; needs throttle-range calibration; no manufacturer datasheet found.",
+   "src": "https://www.getfpv.com/t-motor-at-75a-2-6s-esc.html"
+  },
+  {
+   "cat": "Battery",
+   "name": "CNHL 6S1P 6200 mAh LiPo (22.2 V nominal, 137.64 Wh, EC5)",
+   "detail": "6S, 6200 mAh. BATT_CAPACITY=6200, low-mAh failsafe at 1550 mAh left (25 %), critical at 750 mAh (12 %). Power: Holybro PM07 v2.4 (14S) on POWER1; BATT_VOLT_MULT calibrated to 18.3813 against a 24.8 V reference.",
+   "src": "user (battery label photo)"
+  },
+  {
+   "cat": "GPS/compass",
+   "name": "Holybro M9N on GPS1",
+   "detail": "u-blox M9N + IST8310 compass + safety switch button.",
+   "src": "bench check 2026-10-11"
+  },
+  {
+   "cat": "Flow + range",
+   "name": "MicoAir MTF-01P on TELEM1",
+   "detail": "Optical flow + 12 m laser rangefinder, UART. Must be switched to the 'mav-apm' protocol with MicoAssistant and mav_id set to 200 (any value other than 1) for ArduPilot 4.5+.",
+   "src": "https://ardupilot.org/copter/docs/common-mtf-01.html"
+  },
+  {
+   "cat": "Telemetry",
+   "name": "SiK 433 MHz 100 mW on TELEM3",
+   "detail": "SERIAL5, 57600 baud MAVLink2. (Was on TELEM2 before ELRS was fitted.)",
+   "src": "user"
+  },
+  {
+   "cat": "Companion",
+   "name": "Raspberry Pi 5 + RPLIDAR A2M12",
+   "detail": "Not wired to the autopilot yet in this profile.",
+   "src": "user"
+  },
+  {
+   "cat": "RC",
+   "name": "RadioMaster + ELRS receiver on TELEM2",
+   "detail": "SERIAL2, CRSF (SERIAL2_PROTOCOL=23). Bind it, then calibrate sticks and set the mode switch in GCS Setup > Radio.",
+   "src": "user"
+  },
+  {
+   "cat": "Test rig",
+   "name": "Camera-tripod leg with tilt/yaw head",
+   "detail": "Drone pivots on a ball head for tethered PID tuning. The GCS Tune page streams PID_TUNING at 50 Hz, edits gains with undo, and has an emergency stop. ATC_ANGLE_MAX can be limited to the head travel (ArduPilot minimum 10 deg).",
+   "src": "user"
+  }
+ ],
+ "frame": {
+  "class": "Quad",
+  "type": "X",
+  "wheelbase_mm": 500,
+  "motor_radius_mm": 176.5,
+  "motors": [
+   {
+    "n": 1,
+    "out": 1,
+    "pos": "front-right",
+    "dir": "CCW",
+    "x": 1,
+    "z": -1
+   },
+   {
+    "n": 2,
+    "out": 2,
+    "pos": "rear-left",
+    "dir": "CCW",
+    "x": -1,
+    "z": 1
+   },
+   {
+    "n": 3,
+    "out": 3,
+    "pos": "front-left",
+    "dir": "CW",
+    "x": -1,
+    "z": -1
+   },
+   {
+    "n": 4,
+    "out": 4,
+    "pos": "rear-right",
+    "dir": "CW",
+    "x": 1,
+    "z": 1
+   }
+  ],
+  "motor_test_slot_for_output": {
+   "1": 1,
+   "2": 3,
+   "3": 4,
+   "4": 2
+  },
+  "slot_note": "ArduPilot's DO_MOTOR_TEST counts in test order A,B,C,D (clockwise from front-right), not in MAIN OUT order; verified on this airframe 2026-10-12."
+ },
+ "stages": [
+  {
+   "id": "A",
+   "title": "Battery (6S) and 10-inch tuning basics",
+   "reboot_after": false,
+   "params": [
+    {
+     "name": "MOT_BAT_VOLT_MAX",
+     "value": 25.2,
+     "why": "4.2 V x 6 cells. Lets ArduPilot compensate thrust for battery sag (docs: 4.2 V x cells).",
+     "src": "ardupilot.org/copter/docs/setting-up-for-tuning.html"
+    },
+    {
+     "name": "MOT_BAT_VOLT_MIN",
+     "value": 19.8,
+     "why": "3.3 V x 6 cells.",
+     "src": "ardupilot.org/copter/docs/setting-up-for-tuning.html"
+    },
+    {
+     "name": "BATT_ARM_VOLT",
+     "value": 22.2,
+     "why": "Refuse to arm below 3.7 V/cell so a flat pack is never flown."
+    },
+    {
+     "name": "BATT_LOW_VOLT",
+     "value": 21.6,
+     "why": "3.6 V/cell low-battery warning (default was 10.5 V, which is for 3S and would never trigger on 6S)."
+    },
+    {
+     "name": "BATT_CRT_VOLT",
+     "value": 20.4,
+     "why": "3.4 V/cell critical (default was 0 = disabled)."
+    },
+    {
+     "name": "BATT_FS_LOW_ACT",
+     "value": 2,
+     "why": "Low battery -> RTL (was 0 = do nothing). RTL needs a GPS fix; ArduPilot falls back to Land without one."
+    },
+    {
+     "name": "BATT_FS_CRT_ACT",
+     "value": 1,
+     "why": "Critical battery -> Land (was 0 = do nothing)."
+    },
+    {
+     "name": "INS_GYRO_FILTER",
+     "value": 40,
+     "why": "ArduPilot first-flight table, 10-inch props = 40 Hz (default 20 is for 20-inch).",
+     "src": "ardupilot.org/copter/docs/setting-up-for-tuning.html"
+    },
+    {
+     "name": "INS_ACCEL_FILTER",
+     "value": 10,
+     "why": "Docs value 10 Hz (default 20).",
+     "src": "ardupilot.org/copter/docs/setting-up-for-tuning.html"
+    },
+    {
+     "name": "ATC_ACC_Y_MAX",
+     "value": 200,
+     "why": "10-inch row of the first-flight table (default 270). P/R max already 1100.",
+     "src": "ardupilot.org/copter/docs/setting-up-for-tuning.html"
+    }
+   ]
+  },
+  {
+   "id": "B",
+   "title": "MTF-01P on TELEM1 (serial + sensor types) - reboot needed",
+   "reboot_after": true,
+   "params": [
+    {
+     "name": "SERIAL1_PROTOCOL",
+     "value": 1,
+     "why": "TELEM1 -> MAVLink1 for the MTF-01P 'mav-apm' output. The UART was logging hundreds of thousands of framing errors at 57600: something is already transmitting at another baud.",
+     "src": "ardupilot.org/copter/docs/common-mtf-01.html"
+    },
+    {
+     "name": "SERIAL1_BAUD",
+     "value": 115,
+     "why": "115200 per the MTF-01 page.",
+     "src": "ardupilot.org/copter/docs/common-mtf-01.html"
+    },
+    {
+     "name": "FLOW_TYPE",
+     "value": 5,
+     "why": "Optical flow from MAVLink. NOT yet fused: EK3_SRC1_VELXY stays on GPS until the flow is verified.",
+     "src": "ardupilot.org/copter/docs/common-mtf-01.html"
+    },
+    {
+     "name": "RNGFND1_TYPE",
+     "value": 10,
+     "why": "Rangefinder from MAVLink DISTANCE_SENSOR.",
+     "src": "ardupilot.org/copter/docs/common-mtf-01.html"
+    }
+   ]
+  },
+  {
+   "id": "C",
+   "title": "MTF-01P details (needs the reboot from stage B)",
+   "reboot_after": false,
+   "params": [
+    {
+     "name": "MAV2_OPTIONS",
+     "value": 2,
+     "why": "Do not forward MAVLink between the sensor port and the other ports (the 4.7 form of the doc's SERIAL1_OPTIONS=1024). MAV channel 2 = second MAVLink serial port = SERIAL1.",
+     "src": "ardupilot.org/copter/docs/common-mtf-01.html"
+    },
+    {
+     "name": "RNGFND1_ORIENT",
+     "value": 25,
+     "why": "Facing down.",
+     "src": "ardupilot.org/copter/docs/common-mtf-01.html"
+    },
+    {
+     "name": "RNGFND1_MAX",
+     "value": 12,
+     "why": "MTF-01P laser range is 12 m (docs' MTF-01 example is 8). While flow is the only position source the copter will not climb above this.",
+     "src": "vendor"
+    },
+    {
+     "name": "RNGFND1_MIN",
+     "value": 0.01,
+     "why": "From the MTF-01 page (metres).",
+     "src": "ardupilot.org/copter/docs/common-mtf-01.html"
+    }
+   ]
+  },
+  {
+   "id": "D",
+   "title": "Radios: ELRS on TELEM2, SiK on TELEM3 - reboot needed",
+   "reboot_after": true,
+   "params": [
+    {
+     "name": "SERIAL2_PROTOCOL",
+     "value": 23,
+     "why": "TELEM2 (UART5) becomes the RC input; ELRS talks CRSF. The baud rate is set automatically for CRSF.",
+     "src": "ardupilot.org/copter/docs/common-rc-systems.html"
+    },
+    {
+     "name": "BRD_SER2_RTSCTS",
+     "value": 0,
+     "why": "An ELRS receiver has no RTS/CTS lines; make sure auto flow control cannot hold the port."
+    },
+    {
+     "name": "SERIAL5_PROTOCOL",
+     "value": 2,
+     "why": "TELEM3 (USART2) carries the SiK 433 radio as MAVLink2.",
+     "src": "ardupilot.org/copter/docs/common-holybro-pixhawk6C.html"
+    },
+    {
+     "name": "SERIAL5_BAUD",
+     "value": 230,
+     "why": "SiK default 57600."
+    },
+    {
+     "name": "RSSI_TYPE",
+     "value": 3,
+     "why": "Take RSSI/link quality from the CRSF receiver so the failsafe and the GCS can show it."
+    }
+   ]
+  },
+  {
+   "id": "E",
+   "title": "Radio switches: CH5 arm/disarm, CH6 flight modes, CH7 RTL",
+   "reboot_after": false,
+   "params": [
+    {
+     "name": "FLTMODE_CH",
+     "value": 6,
+     "why": "Flight mode switch is channel 6 (CH5 is the arm switch)."
+    },
+    {
+     "name": "FLTMODE1",
+     "value": 0,
+     "why": "Switch low: Stabilize (manual, safest)."
+    },
+    {
+     "name": "FLTMODE2",
+     "value": 0,
+     "why": "Unused 3-position slot: Stabilize so a wrong PWM never lands in an unplanned mode."
+    },
+    {
+     "name": "FLTMODE3",
+     "value": 0,
+     "why": "Unused 3-position slot: Stabilize."
+    },
+    {
+     "name": "FLTMODE4",
+     "value": 2,
+     "why": "Switch middle (about 1500 us): Alt Hold."
+    },
+    {
+     "name": "FLTMODE5",
+     "value": 5,
+     "why": "Unused slot: Loiter."
+    },
+    {
+     "name": "FLTMODE6",
+     "value": 5,
+     "why": "Switch high (about 2000 us): Loiter (needs a GPS fix)."
+    },
+    {
+     "name": "RC6_OPTION",
+     "value": 0,
+     "why": "CH6 is the flight mode switch, so no aux function here."
+    },
+    {
+     "name": "RC7_OPTION",
+     "value": 4,
+     "why": "CH7 high = Return to Launch (needs GPS)."
+    },
+    {
+     "name": "RC5_OPTION",
+     "value": 153,
+     "why": "CH5 high = arm, low = disarm. Arming still needs every pre-arm check to pass."
+    }
+   ]
+  },
+  {
+   "id": "F",
+   "title": "RTK GPS on GPS2, faster SiK link - reboot needed",
+   "reboot_after": true,
+   "params": [
+    {
+     "name": "GPS_PRIMARY",
+     "value": 1,
+     "why": "GPS2 is the RTK receiver, so it is the preferred GPS."
+    },
+    {
+     "name": "GPS_AUTO_SWITCH",
+     "value": 4,
+     "why": "Use the primary (RTK on GPS2) whenever it has a 3D fix or better; otherwise fall back to the M9N on GPS1."
+    },
+    {
+     "name": "SERIAL5_BAUD",
+     "value": 230,
+     "why": "SiK on TELEM3 at 230400, matching SERIAL_SPEED=230 on the radios."
+    }
+   ]
+  },
+  {
+   "id": "G",
+   "title": "Optical flow OFF, EKF on GPS (RTK) - reboot needed",
+   "reboot_after": true,
+   "params": [
+    {
+     "name": "FLOW_TYPE",
+     "value": 0,
+     "why": "Optical flow disabled (user, 2026-11-03): fly on RTK GPS. MTF-01P rangefinder stays on (RNGFND1_TYPE 10)."
+    },
+    {
+     "name": "EK3_SRC1_POSXY",
+     "value": 3,
+     "why": "Horizontal position from GPS (RTK on GPS2, M9N fallback via GPS_AUTO_SWITCH 4)."
+    },
+    {
+     "name": "EK3_SRC1_VELXY",
+     "value": 3,
+     "why": "Horizontal velocity from GPS (was 5 = optical flow)."
+    },
+    {
+     "name": "EK3_SRC1_VELZ",
+     "value": 3,
+     "why": "Vertical velocity from GPS (ArduPilot default)."
+    },
+    {
+     "name": "EK3_SRC1_POSZ",
+     "value": 1,
+     "why": "Height stays on the barometer."
+    },
+    {
+     "name": "EK3_SRC1_YAW",
+     "value": 1,
+     "why": "Yaw from the compass."
+    },
+    {
+     "name": "FLTMODE6",
+     "value": 5,
+     "why": "CH6 high was FlowHold (needs flow): now Loiter."
+    },
+    {
+     "name": "RC7_OPTION",
+     "value": 56,
+     "why": "CH7 high manual take-over was FlowHold (71): now Loiter (56)."
+    }
+   ]
+  },
+  {
+   "id": "H",
+   "title": "RTK hover mission: 5 m fence round take-off + failsafes",
+   "reboot_after": false,
+   "params": [
+    {
+     "name": "FENCE_ENABLE",
+     "value": 1,
+     "why": "Fence always on. Arming then needs a position fix, and the circle is centred on home = where you arm."
+    },
+    {
+     "name": "FENCE_TYPE",
+     "value": 3,
+     "why": "Max altitude + circle round home (no polygon)."
+    },
+    {
+     "name": "FENCE_RADIUS",
+     "value": 5,
+     "why": "5 m circle round the take-off point (user, 2026-11-03)."
+    },
+    {
+     "name": "FENCE_ALT_MAX",
+     "value": 6,
+     "why": "Ceiling 6 m above home."
+    },
+    {
+     "name": "FENCE_MARGIN",
+     "value": 1,
+     "why": "Pre-arm/breach margin 1 m."
+    },
+    {
+     "name": "FENCE_ACTION",
+     "value": 1,
+     "why": "Breach -> RTL (back over take-off point, then land); Land if no position."
+    },
+    {
+     "name": "AVOID_MARGIN",
+     "value": 1,
+     "why": "In Loiter the sticks stop the drone 1 m before the fence (AVOID_ENABLE 3 includes the fence)."
+    },
+    {
+     "name": "RTL_ALT_M",
+     "value": 3,
+     "why": "Return-home height 3 m (was 15 m, above the fence ceiling)."
+    },
+    {
+     "name": "WP_SPD",
+     "value": 1,
+     "why": "Guided/RTL horizontal speed 1 m/s (was 10)."
+    },
+    {
+     "name": "WP_SPD_UP",
+     "value": 1,
+     "why": "Guided/RTL climb 1 m/s."
+    },
+    {
+     "name": "WP_SPD_DN",
+     "value": 0.5,
+     "why": "Guided/RTL descent 0.5 m/s."
+    },
+    {
+     "name": "WP_ACC",
+     "value": 1,
+     "why": "Gentle acceleration for nudges and RTL."
+    },
+    {
+     "name": "FS_THR_ENABLE",
+     "value": 1,
+     "why": "Radio lost -> RTL (Land if no position)."
+    },
+    {
+     "name": "FS_GCS_ENABLE",
+     "value": 1,
+     "why": "Telemetry lost 5 s -> RTL, but only in GUIDED: FS_OPTIONS 16 keeps pilot modes flying."
+    },
+    {
+     "name": "FS_OPTIONS",
+     "value": 16,
+     "why": "Continue in pilot-controlled modes on GCS failsafe."
+    },
+    {
+     "name": "BATT_FS_LOW_ACT",
+     "value": 2,
+     "why": "Battery low (20.4 V / 1550 mAh left) -> RTL."
+    },
+    {
+     "name": "BATT_FS_CRT_ACT",
+     "value": 1,
+     "why": "Battery critical (19.8 V / 750 mAh) -> Land where it is."
+    },
+    {
+     "name": "FS_EKF_ACTION",
+     "value": 1,
+     "why": "Bad position estimate -> Land."
+    },
+    {
+     "name": "RC10_OPTION",
+     "value": 4,
+     "why": "CH10 = RTL switch: high flies back over the take-off point and lands."
+    }
+   ]
+  }
+ ],
+ "pending": [
+  {
+   "title": "Compass calibration",
+   "blocked_on": "needs you to rotate the drone (GCS Setup > Compass)",
+   "why": "Compass 1 (the M9N, external) has zero offsets and reads 1087 mG vs ~370-450 mG expected: PreArm 'Compass not calibrated'. Do it with the battery disconnected, away from metal."
+  },
+  {
+   "title": "ESC throttle calibration",
+   "blocked_on": "props must be OFF; needs RC or the GCS semi-automatic procedure",
+   "why": "AT75A is a fixed-wing ESC and does not self-learn the 1000-2000 us range. Until calibrated, the 4 motors may start at different throttle values. Motors started at ~1100 us in the motor test on 2026-10-12."
+  },
+  {
+   "title": "Optical-flow orientation and EKF source",
+   "blocked_on": "MicoAssistant: set mav-apm + mav_id=200; confirm mounting direction",
+   "why": "FLOW_ORIENT_YAW is 0 for MicoAir's default orientation and 18000 for INAV/FMT orientation. A wrong value inverts flow feedback = flyaway risk. Only after flow data verified, set EK3_SRC1_VELXY=5 (and POSXY=0)."
+  },
+  {
+   "title": "Rangefinder ground clearance",
+   "blocked_on": "mount position",
+   "why": "RNGFND1_GNDCLR = height of the sensor above the ground when landed. From the CAD, the landing-gear feet are ~0.21 m below the bottom plate: set ~0.20 if the sensor is on the bottom plate."
+  },
+  {
+   "title": "Harmonic notch",
+   "blocked_on": "needs a first hover flight with batch logging",
+   "why": "ArduPilot step 4 of the tuning process. Hover, then log INS_LOG_BAT_* and use the FFT to set INS_HNTCH_*."
+  },
+  {
+   "title": "Motor test / ESC signal range",
+   "blocked_on": "props off",
+   "why": "MOT_SPIN_ARM 0.10 and MOT_SPIN_MIN 0.15 are defaults. With large 400 KV motors on 6S verify the motors reliably spin at MOT_SPIN_ARM and start together."
+  },
+  {
+   "title": "Current-sensor scale (BATT_AMP_PERVLT)",
+   "blocked_on": "a reference current: clamp/inline watt meter, or charger mAh after a flight",
+   "why": "Voltage is calibrated (24.798 V vs 24.8 V). Current still uses the default 36.36 A/V; compare the 6C consumed mAh with the mAh the charger puts back (pack is 6200 mAh) and scale."
+  },
+  {
+   "title": "Bind and calibrate the radio",
+   "blocked_on": "transmitter on, receiver bound",
+   "why": "After the reboot, switch the RadioMaster on: the sticks should appear in GCS Setup > Radio. Capture the stick ends, set the mode switch, set the radio failsafe to \"no pulses\" in the ELRS/EdgeTX setup, then test with props OFF."
+  }
+ ]
+}

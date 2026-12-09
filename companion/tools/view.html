@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>X500 View</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #05080c; overflow: hidden; }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; height: 100%; padding: 6px; box-sizing: border-box; }
+  @media (max-width: 800px) and (orientation: portrait) { main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
+  .p { position: relative; min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; background: #000; border-radius: 8px; overflow: hidden; }
+  .p canvas { max-width: 100%; max-height: 100%; width: auto; height: auto; }
+  #camBox { position: relative; max-width: 100%; max-height: 100%; aspect-ratio: 16 / 9; width: 100%; }
+  #camBox img, #camBox canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+</style>
+</head>
+<body>
+<main>
+  <div class="p"><div id="camBox"><img id="cam" alt=""><canvas id="camOv"></canvas></div></div>
+  <div class="p"><canvas id="lid" width="900" height="900"></canvas></div>
+</main>
+<script>
+const $ = id => document.getElementById(id), rad = d => d * Math.PI / 180;
+let cfg = { image_rotation_deg: 0, yaw_offset_deg: 0 }, pts = [], dets = [], frame = [1280, 720];
+function arrow(c, x0, y0, x1, y1, w) {
+  c.strokeStyle = c.fillStyle = '#ffd23f'; c.lineWidth = w; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+  const a = Math.atan2(y1 - y0, x1 - x0), h = w * 4;
+  c.beginPath(); c.moveTo(x1 + Math.cos(a) * h * .4, y1 + Math.sin(a) * h * .4); c.lineTo(x1 - h * Math.cos(a - .45), y1 - h * Math.sin(a - .45)); c.lineTo(x1 - h * Math.cos(a + .45), y1 - h * Math.sin(a + .45)); c.closePath(); c.fill();
+}
+function drawCam() {
+  const o = $('camOv'), box = $('camBox'); o.width = box.clientWidth; o.height = box.clientHeight;
+  const c = o.getContext('2d'), W = o.width, H = o.height, a = rad(cfg.image_rotation_deg), L = Math.min(W, H) * .34;
+  arrow(c, W / 2, H / 2, W / 2 + Math.sin(a) * L, H / 2 - Math.cos(a) * L, Math.max(4, H / 90));
+  const k = W / frame[0];                                          // detected markers: outline + id and distance, right on the marker
+  for (const d of dets) {
+    c.strokeStyle = '#46d68c'; c.lineWidth = Math.max(3, H / 140); c.beginPath();
+    d.corners.forEach((q, i) => i ? c.lineTo(q[0] * k, q[1] * k) : c.moveTo(q[0] * k, q[1] * k)); c.closePath(); c.stroke();
+    c.fillStyle = '#46d68c'; c.font = `700 ${Math.max(14, H / 28)}px system-ui`;
+    c.fillText(`${d.id} · ${d.range} m`, d.corners[0][0] * k, Math.max(18, d.corners[0][1] * k - 8));
+  }
+}
+function drawLid() {
+  const v = $('lid'), c = v.getContext('2d'), C = 450, R = 430, rng = 8;
+  c.fillStyle = '#05080c'; c.fillRect(0, 0, 900, 900);
+  c.strokeStyle = '#141d27'; c.lineWidth = 2;
+  for (let m = 2; m <= rng; m += 2) { c.beginPath(); c.arc(C, C, m / rng * R, 0, 7); c.stroke(); }
+  c.fillStyle = '#35d0ff';
+  for (const [a, d] of pts) { if (d > rng) continue; const b = rad(a + cfg.yaw_offset_deg); c.fillRect(C + Math.sin(b) * d / rng * R - 2.5, C - Math.cos(b) * d / rng * R - 2.5, 5, 5); }
+  arrow(c, C, C, C, C - 120, 9);                       // the nose is UP in this plot
+}
+let busy = false;
+async function tick() {
+  try { const s = await (await fetch('/state.json')).json(); cfg = s.config; pts = s.lidar || []; dets = s.dets || []; frame = s.frame || frame; } catch (e) { pts = []; }
+  drawLid(); drawCam();
+  const i = new Image(); i.onload = () => { $('cam').src = i.src; drawCam(); }; i.src = '/cam.jpg?' + Date.now();
+}
+setInterval(tick, 400); tick(); addEventListener('resize', drawCam);
+</script>
+</body>
+</html>

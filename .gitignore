@@ -1,0 +1,15 @@
+backend/.venv/
+backend/.gcs.pid
+backend/.gcs.log
+backend/__pycache__/
+**/__pycache__/
+frontend/node_modules/
+frontend/dist/
+profile/.rtk-ntrip.json
+profile/.lan-key
+profile/logs/
+profile/backups/
+profile/changelog.jsonl
+companion/logs/
+.pytest_cache/
+.impeccable/

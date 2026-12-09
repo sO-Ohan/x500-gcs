@@ -1,0 +1,15 @@
+[
+  {
+    "device": "tcp:pi4.local:5760",
+    "baud": 115200,
+    "role": "primary",
+    "auto": true,
+    "label": "Raspberry Pi bridge (pi4.local: Bullet, wired or Wi-Fi) - Pixhawk via the Pi"
+  },
+  {
+    "device": "/dev/serial/by-id/usb-FTDI_FT231X_USB_UART_XXXXXXXX-if00-port0",
+    "baud": 230400,
+    "role": "backup",
+    "label": "SiK telemetry radio (backup if the Pi link drops)"
+  }
+]

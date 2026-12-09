@@ -1,0 +1,5 @@
+pymavlink
+numpy
+opencv-contrib-python-headless
+pyserial
+pytest
